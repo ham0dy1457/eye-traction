@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Eye Tracking & Distance Measurement</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+            color: #333;
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+        }
+
+        h1 {
+            text-align: center;
+            color: #667eea;
+            margin-bottom: 30px;
+            font-size: 28px;
+        }
+
+        .video-container {
+            position: relative;
+            width: 100%;
+            max-width: 640px;
+            margin: 0 auto 30px;
+            border-radius: 15px;
+            overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+            background: #000;
+        }
+
+        #videoElement {
+            width: 100%;
+            display: block;
+        }
+
+        canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+        }
+
+        .controls {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        button {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            border-radius: 25px;
+            font-size: 16px;
+            cursor: pointer;
+            margin: 0 10px;
+            transition: transform 0.2s, box-shadow 0.2s;
+            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(102, 126, 234, 0.6);
+        }
+
+        button:active {
+            transform: translateY(0);
+        }
+
+        button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .metrics-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 20px;
+            margin-top: 30px;
+        }
+
+        .metric-card {
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            padding: 20px;
+            border-radius: 15px;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
+        }
+
+        .metric-title {
+            font-size: 18px;
+            font-weight: bold;
+            color: #667eea;
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .metric-value {
+            font-size: 32px;
+            font-weight: bold;
+            color: #333;
+            margin: 10px 0;
+        }
+
+        .metric-unit {
+            font-size: 14px;
+            color: #666;
+            margin-left: 5px;
+        }
+
+        .metric-status {
+            font-size: 14px;
+            margin-top: 10px;
+            padding: 8px;
+            border-radius: 8px;
+            text-align: center;
+        }
+
+        .status-good {
+            background: #d4edda;
+            color: #155724;
+        }
+
+        .status-warning {
+            background: #fff3cd;
+            color: #856404;
+        }
+
+        .status-error {
+            background: #f8d7da;
+            color: #721c24;
+        }
+
+        .info-text {
+            background: #e3f2fd;
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            border-left: 4px solid #2196f3;
+        }
+
+        .info-text p {
+            margin: 5px 0;
+            font-size: 14px;
+            color: #1976d2;
+        }
+
+        @media (max-width: 768px) {
+            .container {
+                padding: 20px;
+            }
+
+            .metrics-container {
+                grid-template-columns: 1fr;
+            }
+
+            button {
+                display: block;
+                width: 100%;
+                margin: 10px 0;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>👁️ Eye Tracking & Distance Measurement</h1>
+        
+        <div class="info-text">
+            <p><strong>Note:</strong> This feature works best on Android devices with a front-facing camera.</p>
+            <p>Please ensure your screen brightness is set to maximum for accurate luminance measurement.</p>
+        </div>
+
+        <div class="video-container">
+            <video id="videoElement" autoplay playsinline></video>
+            <canvas id="canvasElement"></canvas>
+        </div>
+
+        <div class="controls">
+            <button id="startBtn">Start Camera</button>
+            <button id="stopBtn" disabled>Stop Camera</button>
+        </div>
+
+        <div class="metrics-container">
+            <div class="metric-card">
+                <div class="metric-title">
+                    📏 Distance to Camera
+                </div>
+                <div class="metric-value">
+                    <span id="distanceValue">--</span>
+                    <span class="metric-unit">cm</span>
+                </div>
+                <div class="metric-status" id="distanceStatus">
+                    Camera not started
+                </div>
+            </div>
+
+            <div class="metric-card">
+                <div class="metric-title">
+                    👀 Eye Attention
+                </div>
+                <div class="metric-value">
+                    <span id="attentionValue">--</span>
+                    <span class="metric-unit">%</span>
+                </div>
+                <div class="metric-status" id="attentionStatus">
+                    Camera not started
+                </div>
+            </div>
+
+            <div class="metric-card">
+                <div class="metric-title">
+                    💡 Screen Luminance
+                </div>
+                <div class="metric-value">
+                    <span id="luminanceValue">--</span>
+                    <span class="metric-unit">lux</span>
+                </div>
+                <div class="metric-status" id="luminanceStatus">
+                    Not measured
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js" crossorigin="anonymous"></script>
+
+    <script>
+        // Constants
+        const INTER_EYE_DISTANCE_CM = 5.5; // Distance between two eyes in cm
+        const FOCAL_LENGTH = 800; // Focal length constant
+
+        // MediaPipe Face Mesh landmarks for eyes
+        const LEFT_EYE_INDICES = [33, 7, 163, 144, 145, 153, 154, 155, 133, 173, 157, 158, 159, 160, 161, 246];
+        const RIGHT_EYE_INDICES = [362, 382, 381, 380, 374, 373, 390, 249, 263, 466, 388, 387, 386, 385, 384, 398];
+        const LEFT_EYE_CENTER = 468; // Left eye center
+        const RIGHT_EYE_CENTER = 473; // Right eye center
+        const LEFT_IRIS = 468;
+        const RIGHT_IRIS = 473;
+
+        // Global variables
+        let faceMesh = null;
+        let camera = null;
+        let videoElement = null;
+        let canvasElement = null;
+        let ctx = null;
+        let isRunning = false;
+
+        // Eye attention tracking
+        let cameraStartTime = null;
+        let eyeContactTime = 0;
+        let lastEyeContactTime = null;
+        let totalTime = 0;
+
+        // Initialize
+        function init() {
+            videoElement = document.getElementById('videoElement');
+            canvasElement = document.getElementById('canvasElement');
+            ctx = canvasElement.getContext('2d');
+
+            // Set canvas size
+            function resizeCanvas() {
+                canvasElement.width = videoElement.videoWidth || 640;
+                canvasElement.height = videoElement.videoHeight || 480;
+            }
+            videoElement.addEventListener('loadedmetadata', resizeCanvas);
+
+            // Setup MediaPipe Face Mesh
+            faceMesh = new FaceMesh({
+                locateFile: (file) => {
+                    return `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`;
+                }
+            });
+
+            faceMesh.setOptions({
+                maxNumFaces: 1,
+                refineLandmarks: true,
+                minDetectionConfidence: 0.5,
+                minTrackingConfidence: 0.5
+            });
+
+            faceMesh.onResults(onResults);
+
+            // Button event listeners
+            document.getElementById('startBtn').addEventListener('click', startCamera);
+            document.getElementById('stopBtn').addEventListener('click', stopCamera);
+
+            // Measure luminance periodically (only if sensor available)
+            measureLuminance();
+            setInterval(measureLuminance, 2000);
+        }
+
+        function startCamera() {
+            if (isRunning) return;
+
+            camera = new Camera(videoElement, {
+                onFrame: async () => {
+                    await faceMesh.send({ image: videoElement });
+                },
+                width: 640,
+                height: 480
+            });
+
+            camera.start();
+            isRunning = true;
+            cameraStartTime = Date.now();
+            eyeContactTime = 0;
+            totalTime = 0;
+
+            document.getElementById('startBtn').disabled = true;
+            document.getElementById('stopBtn').disabled = false;
+
+            updateStatus('distanceStatus', 'status-good', 'Tracking...');
+            updateStatus('attentionStatus', 'status-good', 'Tracking...');
+        }
+
+        function stopCamera() {
+            if (!isRunning) return;
+
+            if (camera) {
+                camera.stop();
+                camera = null;
+            }
+
+            isRunning = false;
+            ctx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+
+            document.getElementById('startBtn').disabled = false;
+            document.getElementById('stopBtn').disabled = true;
+
+            updateStatus('distanceStatus', 'status-warning', 'Camera stopped');
+            updateStatus('attentionStatus', 'status-warning', 'Camera stopped');
+        }
+
+        function onResults(results) {
+            if (!results.multiFaceLandmarks || results.multiFaceLandmarks.length === 0) {
+                ctx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+                updateEyeContact(false);
+                return;
+            }
+
+            const landmarks = results.multiFaceLandmarks[0];
+            ctx.save();
+            ctx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+
+            // Draw face mesh landmarks (optional, for visualization)
+            try {
+                if (results.multiFaceLandmarks && typeof drawConnections !== 'undefined') {
+                    for (const landmarks of results.multiFaceLandmarks) {
+                        // Draw eye landmarks for visualization
+                        if (typeof FACEMESH_TESSELATION !== 'undefined') {
+                            drawConnections(ctx, landmarks, FACEMESH_TESSELATION, { color: '#C0C0C070', lineWidth: 1 });
+                        }
+                        if (typeof FACEMESH_RIGHT_EYE !== 'undefined') {
+                            drawConnections(ctx, landmarks, FACEMESH_RIGHT_EYE, { color: '#FF3030', lineWidth: 2 });
+                        }
+                        if (typeof FACEMESH_LEFT_EYE !== 'undefined') {
+                            drawConnections(ctx, landmarks, FACEMESH_LEFT_EYE, { color: '#30FF30', lineWidth: 2 });
+                        }
+                        
+                        // Draw eye centers for reference
+                        if (typeof drawLandmarks !== 'undefined') {
+                            if (landmarks[LEFT_EYE_CENTER]) {
+                                drawLandmarks(ctx, [landmarks[LEFT_EYE_CENTER]], { color: '#00FF00', radius: 3 });
+                            }
+                            if (landmarks[RIGHT_EYE_CENTER]) {
+                                drawLandmarks(ctx, [landmarks[RIGHT_EYE_CENTER]], { color: '#FF0000', radius: 3 });
+                            }
+                        }
+                    }
+                }
+            } catch (e) {
+                // Drawing failed - continue without visualization
+                console.log('Drawing visualization not available:', e);
+            }
+
+            // Calculate distance between eyes and camera
+            calculateEyeDistance(landmarks);
+
+            // Check eye contact (detect if looking at camera)
+            detectEyeContact(landmarks);
+
+            ctx.restore();
+        }
+
+        function calculateEyeDistance(landmarks) {
+            if (!landmarks[LEFT_EYE_CENTER] || !landmarks[RIGHT_EYE_CENTER]) {
+                return;
+            }
+
+            const leftEye = landmarks[LEFT_EYE_CENTER];
+            const rightEye = landmarks[RIGHT_EYE_CENTER];
+
+            // Get pixel coordinates
+            const leftEyeX = leftEye.x * canvasElement.width;
+            const leftEyeY = leftEye.y * canvasElement.height;
+            const rightEyeX = rightEye.x * canvasElement.width;
+            const rightEyeY = rightEye.y * canvasElement.height;
+
+            // Calculate pixel distance between eyes
+            const pixelEyeDistance = Math.sqrt(
+                Math.pow(rightEyeX - leftEyeX, 2) + Math.pow(rightEyeY - leftEyeY, 2)
+            );
+
+            if (pixelEyeDistance > 0) {
+                // Calculate distance: distance = (inter-eye distance in cm * focal length) / pixel eye distance
+                const distanceCM = (INTER_EYE_DISTANCE_CM * FOCAL_LENGTH) / pixelEyeDistance;
+
+                // Update UI
+                document.getElementById('distanceValue').textContent = distanceCM.toFixed(2);
+                
+                // Provide feedback based on distance
+                if (distanceCM > 0 && distanceCM < 200) {
+                    updateStatus('distanceStatus', 'status-good', `Distance: ${distanceCM.toFixed(2)} cm`);
+                } else {
+                    updateStatus('distanceStatus', 'status-warning', 'Adjust position');
+                }
+            }
+        }
+
+        function detectEyeContact(landmarks) {
+            if (!landmarks || landmarks.length < 474) {
+                updateEyeContact(false);
+                return;
+            }
+
+            // Get iris positions
+            const leftIris = landmarks[LEFT_IRIS];
+            const rightIris = landmarks[RIGHT_IRIS];
+
+            if (!leftIris || !rightIris) {
+                updateEyeContact(false);
+                return;
+            }
+
+            // Check if eyes are looking forward (towards camera)
+            // We can use the position of iris relative to eye center
+            // If iris is centered, user is looking at camera
+            // This is a simplified approach - you can make it more sophisticated
+
+            // Get eye landmarks for more accurate detection
+            const leftEyeLandmarks = LEFT_EYE_INDICES.map(idx => landmarks[idx]);
+            const rightEyeLandmarks = RIGHT_EYE_INDICES.map(idx => landmarks[idx]);
+
+            // Calculate eye bounding boxes
+            const leftEyeBounds = getBoundingBox(leftEyeLandmarks);
+            const rightEyeBounds = getBoundingBox(rightEyeLandmarks);
+
+            // Check if iris is in center of eye (simple heuristic)
+            const leftIrisInCenter = isIrisCentered(leftIris, leftEyeBounds);
+            const rightIrisInCenter = isIrisCentered(rightIris, rightEyeBounds);
+
+            // If both eyes are looking forward, consider it eye contact
+            const hasEyeContact = leftIrisInCenter && rightIrisInCenter;
+
+            updateEyeContact(hasEyeContact);
+        }
+
+        function getBoundingBox(landmarks) {
+            const xs = landmarks.map(l => l.x * canvasElement.width);
+            const ys = landmarks.map(l => l.y * canvasElement.height);
+            return {
+                minX: Math.min(...xs),
+                maxX: Math.max(...xs),
+                minY: Math.min(...ys),
+                maxY: Math.max(...ys),
+                centerX: (Math.min(...xs) + Math.max(...xs)) / 2,
+                centerY: (Math.min(...ys) + Math.max(...ys)) / 2
+            };
+        }
+
+        function isIrisCentered(iris, eyeBounds) {
+            const irisX = iris.x * canvasElement.width;
+            const irisY = iris.y * canvasElement.height;
+
+            const centerX = eyeBounds.centerX;
+            const centerY = eyeBounds.centerY;
+
+            // Check if iris is within 30% of eye center (threshold can be adjusted)
+            const thresholdX = (eyeBounds.maxX - eyeBounds.minX) * 0.3;
+            const thresholdY = (eyeBounds.maxY - eyeBounds.minY) * 0.3;
+
+            return Math.abs(irisX - centerX) < thresholdX && Math.abs(irisY - centerY) < thresholdY;
+        }
+
+        function updateEyeContact(hasContact) {
+            const now = Date.now();
+            
+            if (cameraStartTime) {
+                totalTime = now - cameraStartTime;
+
+                if (hasContact) {
+                    // If just starting contact, record the start time
+                    if (lastEyeContactTime === null) {
+                        lastEyeContactTime = now;
+                    }
+                    // Continue tracking - time accumulates
+                } else {
+                    // Contact ended - add the duration to total eye contact time
+                    if (lastEyeContactTime !== null) {
+                        const contactDuration = now - lastEyeContactTime;
+                        eyeContactTime += contactDuration;
+                        lastEyeContactTime = null;
+                    }
+                }
+            }
+
+            // Calculate attention percentage
+            if (totalTime > 0 && totalTime > 100) { // Only show after 100ms
+                // Calculate current total contact time
+                let currentContactTime = eyeContactTime;
+                // Add current ongoing contact if in contact
+                if (hasContact && lastEyeContactTime !== null) {
+                    currentContactTime += (now - lastEyeContactTime);
+                }
+
+                const attentionPercentage = Math.min(100, (currentContactTime / totalTime) * 100);
+                document.getElementById('attentionValue').textContent = attentionPercentage.toFixed(1);
+
+                // Update status
+                if (attentionPercentage >= 70) {
+                    updateStatus('attentionStatus', 'status-good', 'Excellent attention');
+                } else if (attentionPercentage >= 40) {
+                    updateStatus('attentionStatus', 'status-warning', 'Moderate attention');
+                } else {
+                    updateStatus('attentionStatus', 'status-error', 'Low attention');
+                }
+            }
+        }
+
+        let wakeLock = null;
+
+        async function measureLuminance() {
+            try {
+                // Request screen wake lock to ensure screen stays on at max brightness
+                if ('wakeLock' in navigator) {
+                    try {
+                        if (!wakeLock) {
+                            wakeLock = await navigator.wakeLock.request('screen');
+                            wakeLock.addEventListener('release', () => {
+                                console.log('Wake lock released');
+                            });
+                        }
+                    } catch (err) {
+                        console.log('Wake lock not available:', err);
+                    }
+                }
+
+                // Measure screen luminance using Screen Capture API if available
+                // Otherwise, provide a measurement based on screen brightness API
+                let luminance = 0;
+                let statusMessage = '';
+
+                // Try to use Screen Capture API for actual screen measurement
+                try {
+                    // For web browsers, we can't directly access screen brightness
+                    // We'll use AmbientLightSensor API if available (mainly for Android)
+                    if ('AmbientLightSensor' in window) {
+                        const sensor = new AmbientLightSensor();
+                        sensor.addEventListener('reading', () => {
+                            luminance = sensor.illuminance;
+                            updateLuminanceDisplay(luminance);
+                        });
+                        sensor.start();
+                    } else {
+                        // Fallback: Estimate based on screen display brightness
+                        // Note: Direct screen brightness access is limited in web browsers
+                        // This is an approximation based on the screen's appearance
+                        luminance = estimateScreenLuminance();
+                        updateLuminanceDisplay(luminance);
+                    }
+                } catch (error) {
+                    // Fallback estimation
+                    luminance = estimateScreenLuminance();
+                    updateLuminanceDisplay(luminance);
+                }
+
+            } catch (error) {
+                console.error('Error measuring luminance:', error);
+                // Provide fallback estimation
+                const estimatedLuminance = estimateScreenLuminance();
+                updateLuminanceDisplay(estimatedLuminance);
+            }
+        }
+
+        function estimateScreenLuminance() {
+            // Since we can't directly measure screen brightness in web browsers,
+            // we provide guidance and estimation based on visual feedback
+            // For Android, you would need a native app to access actual brightness values
+            
+            // This is a placeholder that encourages max brightness
+            // In a real implementation with Android native access, you could use:
+            // Settings.System.getInt(getContentResolver(), Settings.System.SCREEN_BRIGHTNESS)
+            
+            // For now, we'll return a placeholder value and show instructions
+            return 0; // Placeholder - actual measurement would require native Android access
+        }
+
+        function updateLuminanceDisplay(luminance) {
+            if (luminance > 0) {
+                document.getElementById('luminanceValue').textContent = luminance.toFixed(0);
+                
+                // Typical screen luminance values:
+                // - Max brightness phones: 400-800 lux or more
+                // - Medium brightness: 200-400 lux
+                // - Low brightness: < 200 lux
+                if (luminance >= 400) {
+                    updateStatus('luminanceStatus', 'status-good', 'Maximum brightness detected');
+                } else if (luminance >= 200) {
+                    updateStatus('luminanceStatus', 'status-warning', 'Increase brightness to maximum');
+                } else {
+                    updateStatus('luminanceStatus', 'status-error', 'Please set brightness to maximum');
+                }
+            } else {
+                // No sensor available - provide guidance
+                document.getElementById('luminanceValue').textContent = 'N/A';
+                updateStatus('luminanceStatus', 'status-warning', 'Set brightness to maximum manually');
+            }
+        }
+
+        function updateStatus(elementId, statusClass, message) {
+            const element = document.getElementById(elementId);
+            element.className = 'metric-status ' + statusClass;
+            element.textContent = message;
+        }
+
+        // Initialize when page loads
+        window.addEventListener('DOMContentLoaded', init);
+    </script>
+</body>
+</html>
